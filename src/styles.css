@@ -11385,3 +11385,14 @@ body { background: #F5F7FC; color: #19243A; }
 }
 
 .ai-assistant-memory-action{display:flex;justify-content:flex-end;padding:0 12px 9px}.ai-assistant-memory-action .text-button{font-size:11px;color:var(--muted,#69758A)}.ai-assistant-memory-action .text-button:disabled{opacity:.55}
+
+
+/* Read-only subscription enforcement: keep navigation, search and consultation available. */
+.app-shell.subscription-read-only:not(.platform-admin-view) .subscription-read-only-notice{margin:-14px 0 22px}
+.app-shell.subscription-read-only:not(.platform-admin-view) .main-content .primary-button,
+.app-shell.subscription-read-only:not(.platform-admin-view) .main-content button[type="submit"],
+.app-shell.subscription-read-only:not(.platform-admin-view) .main-content .icon-action-button{display:none!important}
+.app-shell.subscription-read-only:not(.platform-admin-view) .main-content form input:not([type="search"]),
+.app-shell.subscription-read-only:not(.platform-admin-view) .main-content form select,
+.app-shell.subscription-read-only:not(.platform-admin-view) .main-content form textarea{pointer-events:none!important;opacity:.62!important}
+.app-shell.subscription-read-only:not(.platform-admin-view) .main-content form button:not(.dismiss-button){pointer-events:none!important;opacity:.55!important}
