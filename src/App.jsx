@@ -4040,10 +4040,19 @@ function AuthenticatedApp() {
       return;
     }
     let alive=true;
-    setBusinessSubscription(null);
-    supabase.rpc("get_business_subscription_access", { p_business_id: activeBusiness.id })
-      .then(({data,error:subscriptionError})=>{if(alive)setBusinessSubscription(subscriptionError?null:data||null);})
-      .catch(()=>{if(alive)setBusinessSubscription(null);});
+    const businessId = activeBusiness.id;
+    // Fail closed while the subscription is being checked. Never briefly enable write actions.
+    setBusinessSubscription({ business_id: businessId, status: "checking", current_period_end: null, can_write: false });
+    supabase.rpc("get_business_subscription_access", { p_business_id: businessId })
+      .then(({data,error:subscriptionError})=>{
+        if (!alive) return;
+        setBusinessSubscription(subscriptionError
+          ? { business_id: businessId, status: "verification_error", current_period_end: null, can_write: false }
+          : { ...(data || {}), business_id: businessId, can_write: data?.can_write === true });
+      })
+      .catch(()=>{
+        if (alive) setBusinessSubscription({ business_id: businessId, status: "verification_error", current_period_end: null, can_write: false });
+      });
     return ()=>{alive=false;};
   }, [activeBusiness?.id]);
 
@@ -7373,7 +7382,10 @@ function AuthenticatedApp() {
     }
   ].filter((item) => item.value > 0);
 
-  const subscriptionReadOnly = Boolean(activeBusiness?.id && businessSubscription && businessSubscription.can_write === false);
+  const subscriptionReadOnly = Boolean(activeBusiness?.id && (
+    businessSubscription?.business_id !== activeBusiness.id
+    || businessSubscription?.can_write !== true
+  ));
   const isBusinessManager = ["owner", "admin"].includes(activeBusiness?.role);
   const isBusinessOwner = activeBusiness?.role === "owner" && !subscriptionReadOnly;
   const businessPermissions = activeBusiness?.permissions || {};
@@ -7914,7 +7926,7 @@ function AuthenticatedApp() {
       </aside>
       <section className={"main-content" + (screen === "home" ? " main-content-home" : "")}>
         <header className="main-header"><button type="button" className="mobile-nav-toggle" aria-expanded={mobileNavOpen} aria-controls="mobile-module-navigation" onClick={() => setMobileNavOpen((open) => !open)}><span aria-hidden="true">{mobileNavOpen ? "×" : "☷"}</span>{mobileNavOpen ? "Cerrar módulos" : "Módulos"}</button><div>{screen !== "home" && <p className="eyebrow">{screen === "products" ? "CATÁLOGO Y EXISTENCIAS" : screen === "sales" ? "ACTIVIDAD COMERCIAL" : screen === "quotes" ? "PROPUESTAS COMERCIALES" : screen === "accounts" ? "CUENTAS POR COBRAR Y PAGAR" : screen === "stats" ? "ESTADÍSTICAS Y BALANCE" : screen === "customers" ? "RELACIONES CON CLIENTES" : screen === "profitability" ? "RENTABILIDAD" : screen === "purchases" ? "COMPRAS Y GASTOS" : screen === "suppliers" ? "PROVEEDORES" : screen === "catalog" ? "CATÁLOGO" : screen === "team" ? "PERSONAL" : screen === "settings" ? "CONFIGURACIÓN" : "TU ESPACIO DE TRABAJO"}</p>}<h1>{screen === "products" ? "Productos" : screen === "settings" ? "Configuración" : screen === "suppliers" ? "Proveedores" : screen === "home" ? "Inicio" : areas.find((a) => a.screen === screen)?.title || "Tu negocio"}</h1></div>{businesses.length > 1 && <label className="mobile-business-switcher"><span>Negocio activo</span><select aria-label="Cambiar de negocio" value={activeBusiness?.id || ""} onChange={(event) => switchActiveBusiness(event.target.value)}>{businesses.map((business) => <option value={business.id} key={business.id}>{business.name} · {business.role === "owner" ? "Propietario" : business.role === "admin" ? "Administrador" : "Empleado"}</option>)}</select></label>}<span className="role-pill">{activeBusiness?.role === "owner" ? "Propietario" : activeBusiness?.role === "admin" ? "Administrador" : "Empleado"}</span></header>
-        {subscriptionReadOnly && <section className="trial-status-banner panel trial-expired subscription-read-only-notice" role="status"><div><strong>Tu cuenta está en modo de solo consulta</strong><p>La prueba o suscripción de este negocio venció{businessSubscription.current_period_end ? " el " + new Date(businessSubscription.current_period_end).toLocaleDateString("es-CO",{timeZone:"America/Bogota",dateStyle:"long"}) : ""}. Puedes consultar y descargar tu información, pero no crear, registrar, editar ni eliminar datos.</p></div><span>Solo consulta</span></section>}
+        {subscriptionReadOnly && <section className="trial-status-banner panel trial-expired subscription-read-only-notice" role="status"><div><strong>{businessSubscription?.business_id !== activeBusiness?.id || businessSubscription?.status === "checking" ? "Verificando tu suscripción" : businessSubscription?.status === "verification_error" ? "No pudimos verificar tu suscripción" : "Tu cuenta está en modo de solo consulta"}</strong><p>{businessSubscription?.business_id !== activeBusiness?.id || businessSubscription?.status === "checking" ? "Estamos comprobando el estado de tu prueba o suscripción. Por seguridad, la cuenta permanece en modo de solo consulta durante esta verificación." : businessSubscription?.status === "verification_error" ? "No fue posible confirmar una suscripción vigente. Por seguridad, puedes consultar y descargar tus datos, pero no crear, registrar, editar ni eliminar información hasta completar la verificación." : "La prueba o suscripción de este negocio venció" + (businessSubscription?.current_period_end ? " el " + new Date(businessSubscription.current_period_end).toLocaleDateString("es-CO",{timeZone:"America/Bogota",dateStyle:"long"}) : "") + ". Puedes consultar y descargar tu información, pero no crear, registrar, editar ni eliminar datos."}</p></div><span>Solo consulta</span></section>}
         {mobileNavOpen && <nav id="mobile-module-navigation" className="mobile-module-navigation" aria-label="Módulos disponibles"><div className="mobile-module-menu-heading"><strong>Elegir módulo</strong><button type="button" className="mobile-module-menu-close" onClick={() => setMobileNavOpen(false)} aria-label="Cerrar menú de módulos">×</button></div><button type="button" className={"mobile-module-card"+(screen==="home"?" active":"")} onClick={()=>navigate("home")}><AppIcon name="home" size={23}/><span><strong>Inicio</strong><small>Panorama de tu negocio</small></span><b>›</b></button><button type="button" className={"mobile-module-card"+(screen==="sales"?" active":"")} onClick={()=>navigate("sales")}><AppIcon name="sales" size={23}/><span><strong>Ventas</strong><small>Registra ventas, abonos y saldos pendientes</small></span><b>›</b></button>{visibleAreas.filter((area)=>area.screen!=="sales").map((area)=><button type="button" key={area.screen} className={"mobile-module-card"+(screen===area.screen?" active":"")} onClick={()=>navigate(area.screen)}><AppIcon name={area.screen} size={23}/><span><strong>{area.title}</strong><small>{area.description}</small></span><b>›</b></button>)}{(isBusinessOwner || isPlatformAdmin) && <button type="button" className={"mobile-module-card"+(screen==="settings"?" active":"")} onClick={()=>navigate("settings")}><AppIcon name="settings" size={23}/><span><strong>Configuración</strong><small>Datos, horarios, pagos y apariencia</small></span><b>›</b></button>}</nav>}
         {error && <p className="message error" role="alert">{error}</p>}
         {notice && <p className="message success" role="status">{notice}<button className="dismiss-button" onClick={() => setNotice("")}>Cerrar</button></p>}
@@ -9214,7 +9226,7 @@ function AuthenticatedApp() {
               <div><strong>Computador · Chrome o Edge</strong><p>Busca el icono Instalar en la barra de direcciones o abre el menú del navegador y selecciona «Instalar treseiscinco».</p></div>
             </div>
           </section>}
-          {businessSubscription?.status === "trialing" && businessSubscription.can_write !== false && <section className="trial-status-banner panel"><div><strong>Prueba gratuita de treseiscinco</strong><p>{"Te quedan "+Math.max(0,Math.ceil((new Date(businessSubscription.current_period_end).getTime()-Date.now())/86400000))+" días de prueba. Finaliza el "+new Date(businessSubscription.current_period_end).toLocaleDateString("es-CO",{timeZone:"America/Bogota",dateStyle:"long"})+"."}</p></div><span>Acceso de prueba</span></section>}
+          {businessSubscription?.status === "trialing" && businessSubscription.can_write === true && <section className="trial-status-banner panel"><div><strong>Prueba gratuita de treseiscinco</strong><p>{"Te quedan "+Math.max(0,Math.ceil((new Date(businessSubscription.current_period_end).getTime()-Date.now())/86400000))+" días de prueba. Finaliza el "+new Date(businessSubscription.current_period_end).toLocaleDateString("es-CO",{timeZone:"America/Bogota",dateStyle:"long"})+"."}</p></div><span>Acceso de prueba</span></section>}
           <section className="home-operating-summary">
             <div className="home-section-heading"><div><h2>Cifras clave</h2><p>Indicadores actualizados desde tus movimientos registrados.</p></div><span className="home-updated-label">{homeSummary.loading || inventoryOverviewLoading ? "Actualizando…" : "Datos reales"}</span></div>
             <div className="home-operating-metrics">
