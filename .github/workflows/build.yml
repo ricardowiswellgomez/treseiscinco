@@ -269,8 +269,8 @@ jobs:
               const page = await fetch(base, { cache: 'no-store' });
               if (!page.ok) throw new Error('La página principal respondió HTTP ' + page.status);
               const html = await page.text();
-              const jsPaths = [...html.matchAll(/<script[^>]+src=["']([^"']+\\.js)["']/gi)].map((m) => m[1]);
-              const cssPaths = [...html.matchAll(/<link[^>]+href=["']([^"']+\\.css)["']/gi)].map((m) => m[1]);
+              const jsPaths = [...html.matchAll(/<script[^>]+src=["']([^"']+\.js)["']/gi)].map((m) => m[1]);
+              const cssPaths = [...html.matchAll(/<link[^>]+href=["']([^"']+\.css)["']/gi)].map((m) => m[1]);
               if (!jsPaths.length || !cssPaths.length) throw new Error('No se encontraron los bundles de JavaScript y CSS en el HTML de producción.');
 
               const [jsBundles, cssBundles] = await Promise.all([
@@ -285,8 +285,8 @@ jobs:
                   return response.text();
                 }))
               ]);
-              const js = jsBundles.join('\\n');
-              const css = cssBundles.join('\\n');
+              const js = jsBundles.join('\n');
+              const css = cssBundles.join('\n');
               const missingJs = jsMarkers.filter((marker) => !js.includes(marker));
               const missingCss = cssMarkers.filter((marker) => !css.includes(marker));
               if (!missingJs.length && !missingCss.length) {
