@@ -27,7 +27,7 @@ test("database write gate accepts only currently valid trials and paid periods",
   assert.match(writeGate, /s\.status::text in \('trialing', 'active'\)/);
   assert.match(writeGate, /s\.current_period_end > now\(\)/);
   assert.match(writeGate, /right\(p_permission, 5\) = '_view'/);
-  assert.match(writeGate, /and private\.business_subscription_allows_writes\(p_business_id\)/);
+  assert.match(writeGate, /or private\\.business_subscription_allows_writes\\(p_business_id\\)/);
 });
 
 test("all business-scoped row mutations are guarded at the database layer", () => {
