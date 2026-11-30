@@ -4040,20 +4040,38 @@ function AuthenticatedApp() {
       return;
     }
     let alive=true;
+    let checking=false;
     const businessId = activeBusiness.id;
     // Fail closed while the subscription is being checked. Never briefly enable write actions.
     setBusinessSubscription({ business_id: businessId, status: "checking", current_period_end: null, can_write: false });
-    supabase.rpc("get_business_subscription_access", { p_business_id: businessId })
-      .then(({data,error:subscriptionError})=>{
+    const refreshSubscriptionAccess = async (initial=false) => {
+      if (checking || !alive) return;
+      checking=true;
+      if (initial) setBusinessSubscription({ business_id: businessId, status: "checking", current_period_end: null, can_write: false });
+      try {
+        const {data,error:subscriptionError}=await supabase.rpc("get_business_subscription_access", { p_business_id: businessId });
         if (!alive) return;
         setBusinessSubscription(subscriptionError
           ? { business_id: businessId, status: "verification_error", current_period_end: null, can_write: false }
           : { ...(data || {}), business_id: businessId, can_write: data?.can_write === true });
-      })
-      .catch(()=>{
+      } catch {
         if (alive) setBusinessSubscription({ business_id: businessId, status: "verification_error", current_period_end: null, can_write: false });
-      });
-    return ()=>{alive=false;};
+      } finally {
+        checking=false;
+      }
+    };
+    void refreshSubscriptionAccess(true);
+    const timer=window.setInterval(()=>{ void refreshSubscriptionAccess(false); },30000);
+    const onFocus=()=>{ void refreshSubscriptionAccess(false); };
+    const onVisibility=()=>{ if (document.visibilityState === "visible") void refreshSubscriptionAccess(false); };
+    window.addEventListener("focus",onFocus);
+    document.addEventListener("visibilitychange",onVisibility);
+    return ()=>{
+      alive=false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus",onFocus);
+      document.removeEventListener("visibilitychange",onVisibility);
+    };
   }, [activeBusiness?.id]);
 
   useEffect(() => {
@@ -7382,9 +7400,14 @@ function AuthenticatedApp() {
     }
   ].filter((item) => item.value > 0);
 
+  const subscriptionPeriodEnd = businessSubscription?.business_id === activeBusiness?.id && businessSubscription?.current_period_end
+    ? Date.parse(businessSubscription.current_period_end)
+    : NaN;
+  const subscriptionPeriodEnded = Number.isFinite(subscriptionPeriodEnd) && Date.now() >= subscriptionPeriodEnd;
   const subscriptionReadOnly = Boolean(activeBusiness?.id && (
     businessSubscription?.business_id !== activeBusiness.id
     || businessSubscription?.can_write !== true
+    || subscriptionPeriodEnded
   ));
   const isBusinessManager = ["owner", "admin"].includes(activeBusiness?.role);
   const isBusinessOwner = activeBusiness?.role === "owner" && !subscriptionReadOnly;
@@ -9226,7 +9249,7 @@ function AuthenticatedApp() {
               <div><strong>Computador · Chrome o Edge</strong><p>Busca el icono Instalar en la barra de direcciones o abre el menú del navegador y selecciona «Instalar treseiscinco».</p></div>
             </div>
           </section>}
-          {businessSubscription?.status === "trialing" && businessSubscription.can_write === true && <section className="trial-status-banner panel"><div><strong>Prueba gratuita de treseiscinco</strong><p>{"Te quedan "+Math.max(0,Math.ceil((new Date(businessSubscription.current_period_end).getTime()-Date.now())/86400000))+" días de prueba. Finaliza el "+new Date(businessSubscription.current_period_end).toLocaleDateString("es-CO",{timeZone:"America/Bogota",dateStyle:"long"})+"."}</p></div><span>Acceso de prueba</span></section>}
+          {businessSubscription?.business_id === activeBusiness?.id && businessSubscription?.status === "trialing" && businessSubscription.can_write === true && !subscriptionReadOnly && <section className="trial-status-banner panel"><div><strong>Prueba gratuita de treseiscinco</strong><p>{"Te quedan "+Math.max(0,Math.ceil((new Date(businessSubscription.current_period_end).getTime()-Date.now())/86400000))+" días de prueba. Finaliza el "+new Date(businessSubscription.current_period_end).toLocaleDateString("es-CO",{timeZone:"America/Bogota",dateStyle:"long"})+"."}</p></div><span>Acceso de prueba</span></section>}
           <section className="home-operating-summary">
             <div className="home-section-heading"><div><h2>Cifras clave</h2><p>Indicadores actualizados desde tus movimientos registrados.</p></div><span className="home-updated-label">{homeSummary.loading || inventoryOverviewLoading ? "Actualizando…" : "Datos reales"}</span></div>
             <div className="home-operating-metrics">
