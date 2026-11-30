@@ -13,6 +13,10 @@ test("subscription UI fails closed while checking and after an access-check erro
   assert.match(app, /status: "verification_error"[\s\S]*can_write: false/);
   assert.match(app, /businessSubscription\?\.business_id !== activeBusiness\.id[\s\S]*businessSubscription\?\.can_write !== true/);
   assert.match(app, /businessSubscription\.can_write === true/);
+  assert.match(app, /window\.setInterval\(\(\)=>\{ void refreshSubscriptionAccess\(false\); \},30000\)/);
+  assert.match(app, /window\.addEventListener\("focus",onFocus\)/);
+  assert.match(app, /document\.addEventListener\("visibilitychange",onVisibility\)/);
+  assert.match(app, /Date\.now\(\) >= subscriptionPeriodEnd/);
   assert.match(app, /No pudimos verificar tu suscripción/);
 });
 
