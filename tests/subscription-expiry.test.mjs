@@ -34,8 +34,8 @@ test("all business-scoped row mutations are guarded at the database layer", () =
   assert.match(writeTriggers, /before insert or update or delete on public\.%I/);
   assert.match(writeTriggers, /private\.enforce_business_subscription_writable\(\)/);
   assert.match(writeTriggers, /SUBSCRIPTION_EXPIRED/);
-  assert.match(writeTriggers, /public_store_orders/);
-  assert.match(writeTriggers, /public_store_order_items/);
+  const excludedTables = writeTriggers.split("and c.relname not in (")[1]?.split(")")[0] || "";
+  assert.doesNotMatch(excludedTables, /public_store_orders|public_store_order_items/);
 });
 
 test("every business member can read their subscription status, but cannot spoof another business", () => {
