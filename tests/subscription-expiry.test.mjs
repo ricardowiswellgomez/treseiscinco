@@ -7,6 +7,7 @@ const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8"
 const writeGate = await readFile(new URL("../supabase/migrations/20261127000100_enforce_read_only_after_subscription_expiry.sql", import.meta.url), "utf8");
 const writeTriggers = await readFile(new URL("../supabase/migrations/20261127000200_guard_all_business_mutations_after_expiry.sql", import.meta.url), "utf8");
 const accessRpc = await readFile(new URL("../supabase/migrations/20261127000400_add_safe_subscription_access_summary.sql", import.meta.url), "utf8");
+const workflow = await readFile(new URL("../.github/workflows/build.yml", import.meta.url), "utf8");
 
 test("subscription UI fails closed while checking and after an access-check error", () => {
   assert.match(app, /status: "checking"[\s\S]*can_write: false/);
@@ -55,4 +56,11 @@ test("read-only presentation hides mutation controls while preserving filter inp
   assert.match(css, /\.secondary-button/);
   assert.match(css, /button\[type="submit"\]/);
   assert.doesNotMatch(css.slice(css.lastIndexOf("/* Read-only subscription enforcement")), /form input:not\(\[type="search"\]\)/);
+});
+
+test("production workflow verifies that the subscription lock reached the public frontend bundles", () => {
+  assert.match(workflow, /Verify subscription read-only gate in production frontend/);
+  assert.match(workflow, /get_business_subscription_access/);
+  assert.match(workflow, /Verificando tu suscripción/);
+  assert.match(workflow, /subscription-read-only-notice/);
 });
