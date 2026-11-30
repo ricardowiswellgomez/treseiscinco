@@ -250,3 +250,55 @@ jobs:
           cat "$headers" 2>/dev/null || true
           exit 1
 
+
+      - name: Verify subscription read-only gate in production frontend
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://treseiscinco.com/';
+          const jsMarkers = [
+            'get_business_subscription_access',
+            'Verificando tu suscripción',
+            'No pudimos verificar tu suscripción'
+          ];
+          const cssMarkers = ['subscription-read-only', 'subscription-read-only-notice'];
+          const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            try {
+              const page = await fetch(base, { cache: 'no-store' });
+              if (!page.ok) throw new Error('La página principal respondió HTTP ' + page.status);
+              const html = await page.text();
+              const jsPaths = [...html.matchAll(/<script[^>]+src=["']([^"']+\\.js)["']/gi)].map((m) => m[1]);
+              const cssPaths = [...html.matchAll(/<link[^>]+href=["']([^"']+\\.css)["']/gi)].map((m) => m[1]);
+              if (!jsPaths.length || !cssPaths.length) throw new Error('No se encontraron los bundles de JavaScript y CSS en el HTML de producción.');
+
+              const [jsBundles, cssBundles] = await Promise.all([
+                Promise.all(jsPaths.map(async (path) => {
+                  const response = await fetch(new URL(path, base), { cache: 'no-store' });
+                  if (!response.ok) throw new Error('No se pudo descargar el bundle JS: HTTP ' + response.status);
+                  return response.text();
+                })),
+                Promise.all(cssPaths.map(async (path) => {
+                  const response = await fetch(new URL(path, base), { cache: 'no-store' });
+                  if (!response.ok) throw new Error('No se pudo descargar el bundle CSS: HTTP ' + response.status);
+                  return response.text();
+                }))
+              ]);
+              const js = jsBundles.join('\\n');
+              const css = cssBundles.join('\\n');
+              const missingJs = jsMarkers.filter((marker) => !js.includes(marker));
+              const missingCss = cssMarkers.filter((marker) => !css.includes(marker));
+              if (!missingJs.length && !missingCss.length) {
+                console.log('Verified: production frontend contains the subscription RPC, fail-closed messages, and read-only styles.');
+                process.exit(0);
+              }
+              console.log('Production frontend is still on an older bundle (attempt ' + attempt + '/12). Missing JS: ' + missingJs.join(', ') + '; missing CSS: ' + missingCss.join(', '));
+            } catch (error) {
+              console.log('Production frontend verification attempt ' + attempt + '/12: ' + (error?.message || error));
+            }
+            if (attempt < 12) await delay(5000);
+          }
+          throw new Error('Production frontend does not yet contain the required subscription-expiry read-only gate.');
+          NODE
+
