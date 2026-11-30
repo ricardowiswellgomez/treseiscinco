@@ -7,6 +7,7 @@ const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8"
 const writeGate = await readFile(new URL("../supabase/migrations/20261127000100_enforce_read_only_after_subscription_expiry.sql", import.meta.url), "utf8");
 const writeTriggers = await readFile(new URL("../supabase/migrations/20261127000200_guard_all_business_mutations_after_expiry.sql", import.meta.url), "utf8");
 const accessRpc = await readFile(new URL("../supabase/migrations/20261127000400_add_safe_subscription_access_summary.sql", import.meta.url), "utf8");
+const adminExpiry = await readFile(new URL("../supabase/migrations/20261127000500_reconcile_expired_paid_subscriptions.sql", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../.github/workflows/build.yml", import.meta.url), "utf8");
 
 test("subscription UI fails closed while checking and after an access-check error", () => {
@@ -63,4 +64,10 @@ test("production workflow verifies that the subscription lock reached the public
   assert.match(workflow, /get_business_subscription_access/);
   assert.match(workflow, /Verificando tu suscripción/);
   assert.match(workflow, /subscription-read-only-notice/);
+});
+
+test("admin reconciliation expires overdue trials and paid subscriptions", () => {
+  assert.match(adminExpiry, /status::text in \('trialing','active'\)/);
+  assert.match(adminExpiry, /current_period_end <= now\(\)/);
+  assert.match(adminExpiry, /public\.is_platform_admin\(\)/);
 });
